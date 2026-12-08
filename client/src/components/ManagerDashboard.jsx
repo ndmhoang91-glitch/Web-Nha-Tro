@@ -417,10 +417,14 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
                 </div>
                 <div>
                   <h4 className="font-bold text-amber-950 text-xs sm:text-sm">
-                    Chưa gắn Cloud Database (Đang lưu tạm trên ổ đĩa Render)
+                    {dbStatus.cloudError
+                      ? 'Lỗi kết nối Cloud Database Turso (Đang chạy tạm SQLite nội bộ)'
+                      : 'Chưa gắn Cloud Database (Đang lưu tạm trên ổ đĩa Render)'}
                   </h4>
                   <p className="text-[11px] sm:text-xs text-amber-800">
-                    Nếu chạy trên Render Free mà chưa gắn <strong>TURSO_DATABASE_URL</strong> & <strong>TURSO_AUTH_TOKEN</strong>, dữ liệu mới nhập có thể bị quay lại mốc 19/11 khi server ngủ/khởi động lại.
+                    {dbStatus.cloudError
+                      ? `Chi tiết lỗi: ${dbStatus.cloudError} — Vui lòng kiểm tra lại TURSO_DATABASE_URL và TURSO_AUTH_TOKEN trên Render.`
+                      : <>Nếu chạy trên Render Free mà chưa gắn <strong>TURSO_DATABASE_URL</strong> &amp; <strong>TURSO_AUTH_TOKEN</strong>, dữ liệu mới nhập có thể bị quay lại mốc 19/11 khi server ngủ/khởi động lại.</>}
                   </p>
                 </div>
               </div>
@@ -2192,6 +2196,11 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
               </p>
             ) : (
               <div className="text-xs text-amber-900 space-y-1.5 leading-relaxed">
+                {dbStatus?.cloudError && (
+                  <div className="bg-rose-100 border border-rose-300 text-rose-900 px-3 py-2 rounded-xl font-mono text-[11px]">
+                    <strong>Lỗi kết nối Turso:</strong> {dbStatus.cloudError}
+                  </div>
+                )}
                 <p>
                   Hệ thống đã hỗ trợ sẵn <strong>Turso Cloud Database (miễn phí vĩnh viễn)</strong> và tự động chép toàn bộ dữ liệu mốc 19/11 sang Cloud ngay lần chạy đầu tiên. Để kích hoạt trên Render:
                 </p>

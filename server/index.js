@@ -85,6 +85,7 @@ app.get('/api/system/db-status', async (req, res) => {
   res.json({
     isCloud: db.isCloud,
     dbMode: db.dbMode,
+    cloudError: db.cloudError || null,
     hasPersistentDisk: Boolean(process.env.DATA_DIR),
     hasTursoUrl: Boolean((process.env.TURSO_DATABASE_URL || '').trim()),
     hasTursoToken: Boolean((process.env.TURSO_AUTH_TOKEN || '').trim())
