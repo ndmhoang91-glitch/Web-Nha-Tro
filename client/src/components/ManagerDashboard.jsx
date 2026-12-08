@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard, FileText, ShieldCheck, Users, Receipt, Settings as SettingsIcon,
   Plus, Sparkles, CheckCircle2, Clock, AlertTriangle, Zap, Droplet, Wifi,
   Printer, Copy, Search, ArrowUpRight, ArrowDownRight, DollarSign, Eye,
   Building, Phone, CreditCard, ChevronRight, Check, Bell, Trash2, Send,
-  Edit3, Pencil, Calendar, Home, Building2, Key, Download, Upload
+  Edit3, Pencil, Calendar, Home, Building2, Key, Download, Upload, Cloud
 } from 'lucide-react';
-import { formatVND, generateBatchInvoices, updateSettings, deleteAnnouncement, deleteRoom, adminResetTenantPassword, clearAllData, exportBackup, restoreBackup } from '../api';
+import { formatVND, generateBatchInvoices, updateSettings, deleteAnnouncement, deleteRoom, adminResetTenantPassword, clearAllData, exportBackup, restoreBackup, fetchDbStatus } from '../api';
 import confetti from 'canvas-confetti';
 
 export default function ManagerDashboard({
@@ -37,6 +37,11 @@ export default function ManagerDashboard({
   // Settings form local state
   const [settingsForm, setSettingsForm] = useState({ ...settings });
   const [savingSettings, setSavingSettings] = useState(false);
+  const [dbStatus, setDbStatus] = useState(null);
+
+  useEffect(() => {
+    fetchDbStatus().then(setDbStatus).catch(() => {});
+  }, []);
 
   // Filter states
   const [invoiceSearch, setInvoiceSearch] = useState('');
@@ -400,6 +405,32 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
                   + Phát Thông Báo
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Cloud DB Warning / Status Banner in Overview if ephemeral storage */}
+          {dbStatus && !dbStatus.isCloud && !dbStatus.hasPersistentDisk && (
+            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-300">
+                  <Cloud className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-amber-950 text-xs sm:text-sm">
+                    Chưa gắn Cloud Database (Đang lưu tạm trên ổ đĩa Render)
+                  </h4>
+                  <p className="text-[11px] sm:text-xs text-amber-800">
+                    Nếu chạy trên Render Free mà chưa gắn <strong>TURSO_DATABASE_URL</strong> & <strong>TURSO_AUTH_TOKEN</strong>, dữ liệu mới nhập có thể bị quay lại mốc 19/11 khi server ngủ/khởi động lại.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shrink-0 shadow-xs transition-colors cursor-pointer"
+              >
+                Xem Hướng Dẫn Kết Nối Cloud DB
+              </button>
             </div>
           )}
 
@@ -2130,6 +2161,47 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
                 </span>
               </div>
             </div>
+          </div>
+
+          {/* Cloud Database Status Card */}
+          <div className={`rounded-2xl p-5 border space-y-2.5 ${
+            dbStatus?.isCloud
+              ? 'bg-sky-50 border-sky-200 text-sky-950'
+              : 'bg-amber-50 border-amber-300 text-amber-950'
+          }`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cloud className={`w-5 h-5 ${dbStatus?.isCloud ? 'text-sky-600' : 'text-amber-600'}`} />
+                <span className="font-bold text-sm">
+                  {dbStatus?.isCloud
+                    ? '☁️ Đã Kết Nối Cloud Database (Turso libSQL)'
+                    : '⚠️ Chưa Kết Nối Cloud Database (Đang dùng SQLite nội bộ)'}
+                </span>
+              </div>
+              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border w-fit ${
+                dbStatus?.isCloud
+                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                  : 'bg-amber-100 text-amber-900 border-amber-300'
+              }`}>
+                {dbStatus?.isCloud ? '✓ Lưu vĩnh viễn trên đám mây' : 'Chế độ: ' + (dbStatus?.dbMode || 'LOCAL')}
+              </span>
+            </div>
+            {dbStatus?.isCloud ? (
+              <p className="text-xs text-sky-800 leading-relaxed">
+                Hệ thống đang lưu toàn bộ dữ liệu phòng trọ, hóa đơn, chỉ số điện nước và hình ảnh trực tiếp lên <strong>Turso Cloud Database</strong>. Kể cả khi Render khởi động lại hoặc deploy mới, dữ liệu của bạn vẫn an toàn 100%.
+              </p>
+            ) : (
+              <div className="text-xs text-amber-900 space-y-1.5 leading-relaxed">
+                <p>
+                  Hệ thống đã hỗ trợ sẵn <strong>Turso Cloud Database (miễn phí vĩnh viễn)</strong> và tự động chép toàn bộ dữ liệu mốc 19/11 sang Cloud ngay lần chạy đầu tiên. Để kích hoạt trên Render:
+                </p>
+                <ol className="list-decimal pl-5 space-y-0.5 font-medium">
+                  <li>Tạo database miễn phí tại <strong>turso.tech</strong> (đăng nhập bằng GitHub).</li>
+                  <li>Lấy 2 giá trị: <code className="bg-white/80 px-1 rounded">TURSO_DATABASE_URL</code> và <code className="bg-white/80 px-1 rounded">TURSO_AUTH_TOKEN</code>.</li>
+                  <li>Vào Render Dashboard ➔ <strong>Environment</strong> ➔ dán 2 biến trên và bấm <strong>Save Changes</strong>.</li>
+                </ol>
+              </div>
+            )}
           </div>
 
           {/* Backup & Restore Section */}

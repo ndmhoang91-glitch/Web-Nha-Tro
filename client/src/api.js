@@ -251,6 +251,11 @@ export async function restoreBackup(backupData) {
   return res.json();
 }
 
+export async function fetchDbStatus() {
+  const res = await fetch(`${API_BASE}/system/db-status`);
+  return res.json();
+}
+
 export function formatVND(amount) {
   if (amount === undefined || amount === null) return '0 đ';
   return Number(amount).toLocaleString('vi-VN') + ' đ';
