@@ -410,30 +410,36 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
 
           {/* Cloud DB Warning / Status Banner in Overview if ephemeral storage */}
           {dbStatus && !dbStatus.isCloud && !dbStatus.hasPersistentDisk && (
-            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className={`${dbStatus.hasTursoUrl ? 'bg-rose-50 border-rose-300' : 'bg-amber-50 border-amber-300'} border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs`}>
               <div className="flex items-start sm:items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-300">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                  dbStatus.hasTursoUrl
+                    ? 'bg-rose-100 text-rose-700 border-rose-300'
+                    : 'bg-amber-100 text-amber-700 border-amber-300'
+                }`}>
                   <Cloud className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-amber-950 text-xs sm:text-sm">
+                  <h4 className={`font-bold text-xs sm:text-sm ${dbStatus.hasTursoUrl ? 'text-rose-950' : 'text-amber-950'}`}>
                     {dbStatus.cloudError
-                      ? 'Lỗi kết nối Cloud Database Turso (Đang chạy tạm SQLite nội bộ)'
+                      ? 'CẢNH BÁO: Mất kết nối Cloud Database Turso (Đang hiển thị bản tạm 19/11!)'
                       : 'Chưa gắn Cloud Database (Đang lưu tạm trên ổ đĩa Render)'}
                   </h4>
-                  <p className="text-[11px] sm:text-xs text-amber-800">
+                  <p className={`text-[11px] sm:text-xs ${dbStatus.hasTursoUrl ? 'text-rose-800' : 'text-amber-800'}`}>
                     {dbStatus.cloudError
-                      ? `Chi tiết lỗi: ${dbStatus.cloudError} — Vui lòng kiểm tra lại TURSO_DATABASE_URL và TURSO_AUTH_TOKEN trên Render.`
+                      ? `Không thể kết nối Turso (${dbStatus.cloudError}). Khoan nhập liệu mới — hãy bấm Làm Mới để thử kết nối lại Cloud DB!`
                       : <>Nếu chạy trên Render Free mà chưa gắn <strong>TURSO_DATABASE_URL</strong> &amp; <strong>TURSO_AUTH_TOKEN</strong>, dữ liệu mới nhập có thể bị quay lại mốc 19/11 khi server ngủ/khởi động lại.</>}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setActiveTab('settings')}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shrink-0 shadow-xs transition-colors cursor-pointer"
+                onClick={() => (dbStatus.hasTursoUrl && onRefresh ? onRefresh() : setActiveTab('settings'))}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold text-white shrink-0 shadow-xs transition-colors cursor-pointer ${
+                  dbStatus.hasTursoUrl ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'
+                }`}
               >
-                Xem Hướng Dẫn Kết Nối Cloud DB
+                {dbStatus.hasTursoUrl ? 'Thử Kết Nối Lại Ngay' : 'Xem Hướng Dẫn Kết Nối Cloud DB'}
               </button>
             </div>
           )}
@@ -467,7 +473,14 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
           {/* Smart Billing Schedule Section: Contract Date Rent vs 1-Tây Utilities */}
           {(() => {
             const todayDate = new Date();
-            const currentDayNum = todayDate.getDate();
+            todayDate.setHours(0, 0, 0, 0);
+            const [viewYear, viewMonth] = (currentMonth || `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}`).split('-').map(Number);
+            const calcDateDiff = (dayNum) => {
+              const daysInM = new Date(viewYear, viewMonth, 0).getDate();
+              const target = new Date(viewYear, viewMonth - 1, Math.min(dayNum, daysInM));
+              target.setHours(0, 0, 0, 0);
+              return Math.round((target.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24));
+            };
 
             // Nhóm và tính toán số liệu các phòng
             const roomScheduleMap = {};
@@ -517,16 +530,18 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
             const timelineTasks = [];
 
             // Mốc 1 Tây: Chốt & thu tiền điện nước
+            const diffUtil1 = calcDateDiff(1);
             timelineTasks.push({
               id: 'task-utilities-1',
               day: 1,
-              dateStr: `01/${currentMonth ? currentMonth.slice(5) : '11'}`,
+              dateStr: `01/${currentMonth ? currentMonth.slice(5) : '12'}`,
               type: 'UTILITIES',
               title: '⚡ Chốt & Thu Tiền Điện Nước (1 Tây)',
               desc: 'Ghi chỉ số điện & thu gộp tiền điện nước cho các phòng',
-              badge: currentDayNum > 1 ? 'Đã qua ngày 1 Tây' : currentDayNum === 1 ? '🔔 Hôm nay 1 Tây!' : 'Sắp tới',
-              badgeColor: currentDayNum === 1 ? 'amber' : 'slate',
-              actionType: 'METER'
+              badge: diffUtil1 < 0 ? 'Đã qua ngày 1 Tây' : diffUtil1 === 0 ? '🔔 Hôm nay 1 Tây!' : `Còn ${diffUtil1} ngày`,
+              badgeColor: diffUtil1 === 0 ? 'amber' : 'slate',
+              actionType: 'METER',
+              daysDiff: diffUtil1
             });
 
             // Mốc thu tiền phòng theo ngày ký hợp đồng
@@ -536,8 +551,8 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
               const totalGroupAmount = groupRooms.reduce((sum, r) => sum + r.roomRentTotal, 0);
               const allGroupPaid = groupRooms.every(r => r.isRoomPaid);
               const anyOverdue = groupRooms.some(r => r.isOverdue);
-              const isToday = currentDayNum === day;
-              const daysDiff = day - currentDayNum;
+              const daysDiff = calcDateDiff(day);
+              const isToday = daysDiff === 0;
 
               let badgeText = '';
               let badgeColor = 'blue';
@@ -552,14 +567,14 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
                 badgeText = `⚠️ Quá hạn ${Math.abs(daysDiff)} ngày!`;
                 badgeColor = 'rose';
               } else {
-                badgeText = `Còn ${daysDiff} ngày (Hạn ${String(day).padStart(2, '0')}/${currentMonth ? currentMonth.slice(5) : '11'})`;
+                badgeText = `Còn ${daysDiff} ngày (Hạn ${String(day).padStart(2, '0')}/${currentMonth ? currentMonth.slice(5) : '12'})`;
                 badgeColor = 'blue';
               }
 
               timelineTasks.push({
                 id: `task-rent-day-${day}`,
                 day,
-                dateStr: `${String(day).padStart(2, '0')}/${currentMonth ? currentMonth.slice(5) : '11'}`,
+                dateStr: `${String(day).padStart(2, '0')}/${currentMonth ? currentMonth.slice(5) : '12'}`,
                 type: 'RENT',
                 title: `🏠 Thu Tiền Phòng: ${groupRooms.map(r => r.room.name).join(', ')}`,
                 desc: `Kỳ 1 tháng • Thu đúng ngày ${day} hàng tháng theo HĐ`,
@@ -568,26 +583,29 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
                 allPaid: allGroupPaid,
                 badge: badgeText,
                 badgeColor,
-                isToday
+                isToday,
+                daysDiff
               });
             });
 
             // Mốc 20 Tây: Ghi chỉ số nước
+            const diffWater20 = calcDateDiff(20);
             timelineTasks.push({
               id: 'task-water-20',
               day: 20,
-              dateStr: `20/${currentMonth ? currentMonth.slice(5) : '11'}`,
+              dateStr: `20/${currentMonth ? currentMonth.slice(5) : '12'}`,
               type: 'WATER',
               title: '💧 Ghi Chỉ Số Nước Định Kỳ (20 Tây)',
               desc: 'Đi ghi chỉ số đồng hồ nước định kỳ 20 Tây cho toàn bộ nhà trọ',
-              badge: currentDayNum > 20 ? 'Đã qua ngày 20 Tây' : currentDayNum === 20 ? '💧 Hôm nay ghi số nước!' : `Còn ${20 - currentDayNum} ngày`,
-              badgeColor: currentDayNum === 20 ? 'cyan' : 'slate',
-              actionType: 'METER'
+              badge: diffWater20 < 0 ? 'Đã qua ngày 20 Tây' : diffWater20 === 0 ? '💧 Hôm nay ghi số nước!' : `Còn ${diffWater20} ngày`,
+              badgeColor: diffWater20 === 0 ? 'cyan' : 'slate',
+              actionType: 'METER',
+              daysDiff: diffWater20
             });
 
             timelineTasks.sort((a, b) => a.day - b.day);
 
-            const upcomingTask = timelineTasks.find(t => t.day >= currentDayNum && (t.type !== 'RENT' || !t.allPaid));
+            const upcomingTask = timelineTasks.find(t => t.daysDiff >= 0 && (t.type !== 'RENT' || !t.allPaid));
 
             return (
               <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
@@ -1412,13 +1430,21 @@ Nội dung: ${inv.roomName?.replace(/[^0-9]/g, 'P')} TIEN TRO T${inv.month?.repl
 
                       <td className="p-3 text-center">
                         <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                          inv.status === 'PAID'
+                          inv.status === 'PAID' || (Number(inv.remainingAmount) <= 0 && Number(inv.paidAmount) > 0)
                             ? 'bg-emerald-100 text-emerald-800'
                             : inv.status === 'PENDING_APPROVAL'
                             ? 'bg-amber-100 text-amber-900 animate-pulse'
+                            : inv.status === 'PARTIAL' || (Number(inv.paidAmount) > 0 && Number(inv.remainingAmount) > 0)
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
                             : 'bg-rose-100 text-rose-800'
                         }`}>
-                          {inv.status === 'PAID' ? '✓ Đã thanh toán' : inv.status === 'PENDING_APPROVAL' ? '⏳ Chờ duyệt đối soát' : '⚠️ Chưa đóng'}
+                          {inv.status === 'PAID' || (Number(inv.remainingAmount) <= 0 && Number(inv.paidAmount) > 0)
+                            ? '✓ Đã thanh toán'
+                            : inv.status === 'PENDING_APPROVAL'
+                            ? '⏳ Chờ duyệt đối soát'
+                            : inv.status === 'PARTIAL' || (Number(inv.paidAmount) > 0 && Number(inv.remainingAmount) > 0)
+                            ? `⚡ Chờ điện nước (${formatVND(inv.remainingAmount)})`
+                            : '⚠️ Chưa đóng'}
                         </span>
                       </td>
 

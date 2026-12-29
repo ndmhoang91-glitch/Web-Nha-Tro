@@ -81,8 +81,10 @@ function toPlainRow(row) {
 
 const db = {
   isCloud: false,
+  hasTursoConfig: Boolean(tursoUrl),
   dbMode: process.env.DATA_DIR ? 'RENDER_DISK' : 'LOCAL_EPHEMERAL',
   cloudError: null,
+  lastCloudRetryAt: 0,
   dbPath,
   uploadsBase,
   get client() {
@@ -458,18 +460,34 @@ async function setupAndSeedCurrentClient() {
   }
 }
 
-async function initDatabase() {
-  if (tursoUrl) {
+async function connectTursoWithRetry(maxAttempts = 5) {
+  const normalizedUrl = tursoUrl.startsWith('libsql://')
+    ? tursoUrl.replace(/^libsql:\/\//, 'https://')
+    : tursoUrl;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const normalizedUrl = tursoUrl.startsWith('libsql://')
-        ? tursoUrl.replace(/^libsql:\/\//, 'https://')
-        : tursoUrl;
       const cloudClient = createClient({
         url: normalizedUrl,
         authToken: tursoAuthToken || undefined
       });
       await cloudClient.execute('SELECT 1');
+      return { cloudClient, normalizedUrl };
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[DB] Turso connection attempt ${attempt}/${maxAttempts} failed:`, err?.message || err);
+      if (attempt < maxAttempts) {
+        await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+      }
+    }
+  }
+  throw lastErr;
+}
 
+async function initDatabase() {
+  if (tursoUrl) {
+    try {
+      const { cloudClient, normalizedUrl } = await connectTursoWithRetry(5);
       activeClient = cloudClient;
       db.isCloud = true;
       db.dbMode = 'TURSO_CLOUD';
@@ -479,7 +497,7 @@ async function initDatabase() {
       console.log(`[DB] Connected & initialized Turso Cloud Database (${normalizedUrl.replace(/\/\/.*@/, '//')})`);
       return;
     } catch (err) {
-      console.error('[DB] Turso Cloud connection failed, falling back to local SQLite:', err);
+      console.error('[DB] Turso Cloud connection failed after retries, falling back to local SQLite:', err);
       db.cloudError = err?.message || String(err);
       activeClient = localClient;
       db.isCloud = false;
@@ -490,6 +508,26 @@ async function initDatabase() {
   await setupAndSeedCurrentClient();
   console.log(`[DB] Initialized local SQLite (${db.dbMode})`);
 }
+
+db.ensureCloud = async function ensureCloud() {
+  if (!tursoUrl || db.isCloud) return db.isCloud;
+  const now = Date.now();
+  if (now - db.lastCloudRetryAt < 30000) return false;
+  db.lastCloudRetryAt = now;
+  try {
+    const { cloudClient, normalizedUrl } = await connectTursoWithRetry(2);
+    activeClient = cloudClient;
+    db.isCloud = true;
+    db.dbMode = 'TURSO_CLOUD';
+    db.cloudError = null;
+    await setupAndSeedCurrentClient();
+    console.log(`[DB] Reconnected to Turso Cloud Database (${normalizedUrl.replace(/\/\/.*@/, '//')})`);
+    return true;
+  } catch (err) {
+    db.cloudError = err?.message || String(err);
+    return false;
+  }
+};
 
 db.ready = initDatabase();
 

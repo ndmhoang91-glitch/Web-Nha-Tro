@@ -14,10 +14,13 @@ app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
-// Ensure DB initialization finishes before handling requests
+// Ensure DB initialization finishes before handling requests (and auto-reconnect Cloud DB if needed)
 app.use(async (req, res, next) => {
   try {
     await db.ready;
+    if (db.hasTursoConfig && !db.isCloud) {
+      await db.ensureCloud();
+    }
     next();
   } catch (err) {
     console.error('Database initialization failed:', err);
@@ -64,10 +67,20 @@ app.get('/api/media/:id', async (req, res) => {
   }
 });
 
+// Helper: get current Vietnam date/month (UTC+7) reliably regardless of server UTC timezone
+function getVietnamDateParts() {
+  const now = new Date();
+  const vnStr = now.toLocaleString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
+  // vnStr format: YYYY-MM-DD, HH:MM:SS
+  const datePart = vnStr.slice(0, 10);
+  const [y, m, d] = datePart.split('-').map(Number);
+  return { year: y, month: m, day: d, monthStr: datePart.slice(0, 7), dateStr: datePart };
+}
+
 // Helper for audit logs
 async function logAudit(action, detail, role = 'MANAGER', name = 'Chủ Trọ', roomId = null) {
   try {
-    const now = new Date().toLocaleString('vi-VN');
+    const now = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
     await db.run(
       `INSERT INTO audit_logs (action, detail, actorRole, actorName, roomId, timestamp)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -454,7 +467,7 @@ app.get('/api/rooms', async (req, res) => {
     ORDER BY r.floor ASC, r.name ASC
   `);
 
-  const currentMonth = new Date().toISOString().slice(0, 7);
+  const { monthStr: currentMonth } = getVietnamDateParts();
   const roomsWithInvoice = [];
   for (const room of rooms) {
     const latestInvoice = await db.get(
@@ -754,7 +767,8 @@ function computeBillingSchedule(monthStr, startDateStr) {
     prevYear -= 1;
   }
 
-  const today = new Date();
+  const vnToday = getVietnamDateParts();
+  const today = new Date(vnToday.year, vnToday.month - 1, vnToday.day);
   today.setHours(0, 0, 0, 0);
   const dueRentDateObj = new Date(year, month - 1, actualRentDay);
   dueRentDateObj.setHours(0, 0, 0, 0);

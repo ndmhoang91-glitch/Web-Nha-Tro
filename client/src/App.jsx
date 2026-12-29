@@ -34,8 +34,11 @@ export default function App() {
     }
   });
 
-  // Current month e.g. '2026-11'
-  const [currentMonth, setCurrentMonth] = useState('2026-11');
+  // Default to current real-world month in Vietnam (YYYY-MM)
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [role, setRole] = useState(currentUser?.role === 'TENANT' ? 'TENANT' : 'MANAGER');
   const [selectedRoomId, setSelectedRoomId] = useState(currentUser?.roomId || 1);
 

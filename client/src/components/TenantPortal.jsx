@@ -50,7 +50,7 @@ export default function TenantPortal({
         }
       }).catch(console.error);
     }
-  }, [currentRoom?.id]);
+  }, [currentRoom?.id, invoices, currentMonth]);
 
   // Combined room invoices
   const roomInvoices = allRoomInvoices.length > 0
