@@ -408,13 +408,29 @@ Cảm ơn anh/chị!`;
               Chi Tiết Hóa Đơn - {invoice.roomName}
             </span>
             <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
-              invoice.status === 'PAID'
+              invoice.status === 'PAID' || (remaining <= 0 && paid > 0) || (viewMode === 'ROOM_ONLY' && roomRentRemaining <= 0) || (viewMode === 'UTILITIES_ONLY' && utilitiesRemaining <= 0 && paid > 0)
                 ? 'bg-emerald-100 text-emerald-800'
                 : invoice.status === 'PENDING_APPROVAL'
                 ? 'bg-amber-100 text-amber-800'
+                : roomRentRemaining <= 0 && remaining > 0
+                ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                : paid > 0 && remaining > 0
+                ? 'bg-amber-100 text-amber-800'
                 : 'bg-rose-100 text-rose-800'
             }`}>
-              {invoice.status === 'PAID' ? 'Đã Thanh Toán' : invoice.status === 'PENDING_APPROVAL' ? 'Chờ Duyệt Đối Soát' : 'Chưa Thanh Toán'}
+              {invoice.status === 'PAID' || (remaining <= 0 && paid > 0)
+                ? '✓ Đã Thanh Toán Đủ'
+                : invoice.status === 'PENDING_APPROVAL'
+                ? '⏳ Chờ Duyệt Đối Soát'
+                : viewMode === 'ROOM_ONLY' && roomRentRemaining <= 0
+                ? '✓ Đã Thu Đủ Tiền Phòng'
+                : viewMode === 'UTILITIES_ONLY' && utilitiesRemaining <= 0 && paid > 0
+                ? '✓ Đã Thu Đủ Điện Nước'
+                : roomRentRemaining <= 0 && remaining > 0
+                ? `⚡ Đã Thu Tiền Phòng • Chờ Đ/N (${formatVND(remaining)})`
+                : paid > 0 && remaining > 0
+                ? `⏳ Đã Thu 1 Phần (${formatVND(paid)})`
+                : 'Chưa Thanh Toán'}
             </span>
           </div>
           <button

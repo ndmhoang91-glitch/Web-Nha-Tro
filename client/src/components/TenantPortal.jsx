@@ -501,7 +501,11 @@ export default function TenantPortal({
                         : isBeforeRentDue
                         ? `Tiền phòng thu theo đúng ngày ký HĐ: ngày ${rentDay} hàng tháng (kỳ ${currentInvoice.rentCycleStr || currentInvoice.schedule?.rentCycleStr}). Đúng ngày hẹn hệ thống sẽ mở mã QR để bạn đóng tiền.`
                         : isUtilitiesPending
-                        ? `Kỳ Tháng ${currentInvoice.month?.slice(5)}/${currentInvoice.month?.slice(0, 4)}: Tiền phòng đã thanh toán đủ. Đây là tiền điện (chốt 1/11: ${currentInvoice.electricityUsage} kWh) & nước (chốt 20/10: ${currentInvoice.waterUsage} m³) thu vào đầu tháng ngày 1 Tây.`
+                        ? (() => {
+                            const [iy, im] = (currentInvoice.month || '2026-12').split('-').map(Number);
+                            const nextIm = im === 12 ? 1 : im + 1;
+                            return `Kỳ Tháng ${currentInvoice.month?.slice(5)}/${currentInvoice.month?.slice(0, 4)}: Tiền phòng đã thanh toán đủ. Đây là tiền điện (chốt 1/${nextIm}: ${currentInvoice.electricityUsage} kWh) & nước (chốt 20/${im}: ${currentInvoice.waterUsage} m³) thu vào đầu tháng ngày 1 Tây.`;
+                          })()
                         : `Kỳ thanh toán Tháng ${currentInvoice.month?.slice(5)}/${currentInvoice.month?.slice(0, 4)} • Hạn đóng ngày ${currentInvoice.rentDueDay || 1} hàng tháng theo HĐ`}
                     </p>
                   </div>
@@ -1008,6 +1012,11 @@ export default function TenantPortal({
               <tbody className="divide-y divide-slate-200 text-slate-700">
                 {roomInvoices.map(inv => {
                   const proof = roomProofs.find(p => p.invoiceId === inv.id);
+                  const invRoomRent = (Number(inv.roomPrice) || 0) + (Number(inv.wifiFee) || 0);
+                  const invPaid = Boolean(Number(inv.remainingAmount) <= 0 && (inv.status === 'PAID' || Number(inv.paidAmount) > 0));
+                  const invRoomPaid = Boolean(!invPaid && Number(inv.paidAmount) >= invRoomRent && Number(inv.remainingAmount) > 0);
+                  const invPartial = Boolean(!invPaid && !invRoomPaid && Number(inv.paidAmount) > 0 && Number(inv.remainingAmount) > 0);
+
                   return (
                     <tr key={inv.id} className="hover:bg-slate-50">
                       <td className="p-3">
@@ -1027,19 +1036,36 @@ export default function TenantPortal({
                         <div className="text-[10px] text-slate-400">{formatVND(inv.waterCost)}</div>
                       </td>
 
-                      <td className="p-3 text-right font-black text-slate-900 text-sm">
-                        {formatVND(inv.totalAmount)}
+                      <td className="p-3 text-right">
+                        <div className="font-black text-slate-900 text-sm">{formatVND(inv.totalAmount)}</div>
+                        {(invRoomPaid || invPartial) && (
+                          <div className="text-[10px] text-emerald-700 font-semibold">
+                            Đã đóng: {formatVND(inv.paidAmount)} • Còn: {formatVND(inv.remainingAmount)}
+                          </div>
+                        )}
                       </td>
 
                       <td className="p-3 text-center">
                         <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          inv.status === 'PAID'
+                          invPaid
                             ? 'bg-emerald-100 text-emerald-800'
                             : inv.status === 'PENDING_APPROVAL'
                             ? 'bg-amber-100 text-amber-900'
+                            : invRoomPaid
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : invPartial
+                            ? 'bg-amber-100 text-amber-900'
                             : 'bg-rose-100 text-rose-800'
                         }`}>
-                          {inv.status === 'PAID' ? '✓ Đã thanh toán' : inv.status === 'PENDING_APPROVAL' ? '⏳ Chờ duyệt' : '⚠️ Chưa đóng'}
+                          {invPaid
+                            ? '✓ Đã thanh toán'
+                            : inv.status === 'PENDING_APPROVAL'
+                            ? '⏳ Chờ duyệt'
+                            : invRoomPaid
+                            ? `✓ Đã đóng tiền phòng • Chờ Đ/N (${formatVND(inv.remainingAmount)})`
+                            : invPartial
+                            ? `⏳ Đã đóng ${formatVND(inv.paidAmount)}`
+                            : '⚠️ Chưa đóng'}
                         </span>
                       </td>
 
